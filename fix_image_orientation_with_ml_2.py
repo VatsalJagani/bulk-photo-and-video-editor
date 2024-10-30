@@ -4,14 +4,13 @@
 import os
 from check_orientation.pre_trained_models import create_model
 
-from iglovikov_helper_functions.dl.pytorch.utils import tensor_from_rgb_image
-from iglovikov_helper_functions.utils.image_utils import load_rgb
-
-import albumentations as albu
-
 import numpy as np
 import torch
 import matplotlib.pyplot as plt
+import albumentations as albu
+
+from iglovikov_helper_functions.dl.pytorch.utils import tensor_from_rgb_image
+from iglovikov_helper_functions.utils.image_utils import load_rgb
 
 
 
@@ -50,4 +49,4 @@ def fix_image_orientation(input_folder_path):
             fix_orientation(image_path, input_folder_path)
 
 
-fix_image_orientation("MARRIAGE")
+fix_image_orientation("images")

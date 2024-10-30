@@ -7,3 +7,4 @@ tkinterdnd2
 check_orientation
 iglovikov_helper_functions
 matplotlib
+opencv-python
