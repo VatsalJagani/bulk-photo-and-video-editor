@@ -1,46 +1,60 @@
 import tkinter as tk
-from tkinter import filedialog
+from tkinterdnd2 import TkinterDnD, DND_FILES
+
+
+root = TkinterDnD.Tk()
+root.title('Bulk Photo Modification')
+root.geometry('800x300')
+root.config(bg='#fcba03')
+
+
+folder_path = tk.StringVar()   # Folder path
+info_msg = tk.StringVar()   # Success msg
+success_msg = tk.StringVar()   # Success msg
+failure_msg = tk.StringVar()   # Failure msg
+
+
 
 def drag_and_drop(event):
-    folder_path = event.data
-    folder_path = folder_path.replace(r'[', '').replace(r']', '')  # Remove brackets from Windows paths
-    path_label.config(text=folder_path)
+    global folder_path
+    folder_path.set(event.data)
+    print(f"folder path - {event.data}")
 
-def run_function_1():
-    # Replace this with your actual function 1 logic
-    result = function_1(folder_path)
-    result_label_1.config(text=result)
+tk.Label(root, text='Selected Path of the Folder', bg='#fcba03').pack(anchor=tk.NW, padx=10)
+tk.Label(root, textvariable=folder_path, bg='#aa9999').pack(anchor=tk.NW, padx=10)
 
-def run_function_2():
-    # Replace this with your actual function 2 logic
-    result = function_2(folder_path)
-    result_label_2.config(text=result)
 
-# Create the main window
-window = tk.Tk()
-window.title("Drag and Drop Folder UI")
-window.geometry("400x200")
+lframe = tk.LabelFrame(root, text='', bg='#fcba03')
+d_box = tk.Label(
+    lframe, 
+    bg='#fcba03',
+    text='Drag and Drop the folder with Photos here'
+    ).pack(fill=tk.BOTH, expand=True)
+lframe.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-# Create a label to display the folder path
-path_label = tk.Label(window, text="Drop a folder here")
-path_label.pack()
+lframe.drop_target_register(DND_FILES)
+lframe.dnd_bind('<<Drop>>', drag_and_drop)
 
-# Create buttons for the two functions
-button_1 = tk.Button(window, text="Run Function 1", command=run_function_1)
+
+# Success and Failure Messages
+tk.Label(root, textvariable=info_msg, bg='#aa9999').pack(anchor=tk.NW, padx=10)
+tk.Label(root, textvariable=success_msg, bg='#009900').pack(anchor=tk.NW, padx=10)
+tk.Label(root, textvariable=failure_msg, bg='#990000').pack(anchor=tk.NW, padx=10)
+
+
+# Photos bulk change options
+def photos_resize():
+    info_msg.set(f"Resizing photos - {folder_path.get()}")
+
+def photos_rotate():
+    info_msg.set(f"Rotating photos - {folder_path.get()}")
+
+
+button_1 = tk.Button(root, text="Photos Resize", command=photos_resize)
 button_1.pack()
 
-button_2 = tk.Button(window, text="Run Function 2", command=run_function_2)
+button_2 = tk.Button(root, text="Photos Rotate", command=photos_rotate)
 button_2.pack()
 
-# Create labels to display the results
-result_label_1 = tk.Label(window, text="")
-result_label_1.pack()
 
-result_label_2 = tk.Label(window, text="")
-result_label_2.pack()
-
-# Bind the drag and drop event to the window
-window.bind("<Drop>", drag_and_drop)
-window.bind("<DragEnter>", lambda e: e.widget.focus_force())
-
-window.mainloop()
+root.mainloop()
