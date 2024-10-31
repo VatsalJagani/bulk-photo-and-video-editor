@@ -1,10 +1,5 @@
 tkinterdnd2
 
-# tensorflow
-# Pillow
-# numpy
-
+Pillow
 check_orientation
 iglovikov_helper_functions
-matplotlib
-opencv-python
