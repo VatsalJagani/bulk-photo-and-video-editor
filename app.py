@@ -8,7 +8,7 @@ logger.info("App Started.")
 
 root = TkinterDnD.Tk()
 root.title('Bulk Photo Modification')
-root.geometry('800x300')
+root.geometry('600x600')
 root.config(bg='#fcba03')
 
 
@@ -29,13 +29,25 @@ tk.Label(root, text='Selected Path of the Folder', bg='#fcba03').pack(anchor=tk.
 tk.Label(root, textvariable=folder_path, bg='#aa9999').pack(anchor=tk.NW, padx=10)
 
 
-lframe = tk.LabelFrame(root, text='', bg='#fcba03')
+
+# Create a LabelFrame with a fixed height
+lframe = tk.LabelFrame(root, text='', bg='#fcba03', height=80)
+lframe.pack(fill=tk.X, padx=10, pady=10)
+
+# Create a Label with dynamic width and fixed height
 d_box = tk.Label(
-    lframe, 
+    lframe,
     bg='#fcba03',
-    text='Drag and Drop the folder with Photos here'
-    ).pack(fill=tk.BOTH, expand=True)
-lframe.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+    text='Drag and Drop the folder with Photos here',
+    height=5,  # Set height in terms of text lines
+    anchor='center'  # Center the text vertically
+)
+d_box.pack(fill=tk.X)  # Fill the width of the LabelFrame
+
+# Fix the height of the LabelFrame in terms of pixels
+lframe.update_idletasks()  # Ensure the LabelFrame has updated dimensions
+lframe.config(height=d_box.winfo_reqheight())  # Set the LabelFrame height based on the Label
+
 
 lframe.drop_target_register(DND_FILES)
 lframe.dnd_bind('<<Drop>>', drag_and_drop)
