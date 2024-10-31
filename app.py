@@ -13,10 +13,12 @@ root.config(bg='#fcba03')
 
 
 folder_path = tk.StringVar()   # Folder path
+
 info_msg = tk.StringVar()   # Success msg
 success_msg = tk.StringVar()   # Success msg
 failure_msg = tk.StringVar()   # Failure msg
 
+resize_aspect_ratio_var = tk.StringVar()  # aspect ratio / width-height input
 
 
 def drag_and_drop(event):
@@ -25,9 +27,19 @@ def drag_and_drop(event):
     print(f"folder path - {event.data}")
 
 
+# Photos bulk change options
+def photos_resize():
+    info_msg.set(f"Resizing photos - {folder_path.get()}")
+
+def photos_ai_rotate():
+    info_msg.set(f"Rotating photos - {folder_path.get()}")
+
+def photos_horizontal_vertical_separate():
+    info_msg.set(f"Separating horizontal and vertical photos - {folder_path.get()}")
+
+
 tk.Label(root, text='Selected Path of the Folder', bg='#fcba03').pack(anchor=tk.NW, padx=10)
 tk.Label(root, textvariable=folder_path, bg='#aa9999').pack(anchor=tk.NW, padx=10)
-
 
 
 # Create a LabelFrame with a fixed height
@@ -59,19 +71,36 @@ tk.Label(root, textvariable=success_msg, bg='#009900').pack(anchor=tk.NW, padx=1
 tk.Label(root, textvariable=failure_msg, bg='#990000').pack(anchor=tk.NW, padx=10)
 
 
-# Photos bulk change options
-def photos_resize():
-    info_msg.set(f"Resizing photos - {folder_path.get()}")
 
-def photos_rotate():
-    info_msg.set(f"Rotating photos - {folder_path.get()}")
+# AI Rotate Photo
+ai_rotate_frame = tk.Frame(root)
+ai_rotate_frame.pack(padx=10, pady=10)
+
+ai_rotate_button = tk.Button(ai_rotate_frame, text="AI based Photo Rotate", command=photos_ai_rotate)
+ai_rotate_button.pack()
 
 
-button_1 = tk.Button(root, text="Photos Resize", command=photos_resize)
-button_1.pack()
+# Resize Photo
+resize_frame = tk.Frame(root)
+resize_frame.pack(padx=10, pady=10)
 
-button_2 = tk.Button(root, text="Photos AI Rotate", command=photos_rotate)
-button_2.pack()
+label = tk.Label(resize_frame, text="Enter Photos Size/Aspect Ratio:")
+label.pack(side=tk.LEFT)
+
+resize_input = tk.Entry(resize_frame, textvariable=resize_aspect_ratio_var)
+resize_input.pack(side=tk.LEFT)
+
+resize_button = tk.Button(resize_frame, text="Photos Resize", command=photos_resize)
+resize_button.pack(side=tk.LEFT, padx=(5, 0))  # Add padding to separate from entry
+
+
+# Horizontal/vertical separation
+horizontal_vertical_frame = tk.Frame(root)
+horizontal_vertical_frame.pack(padx=10, pady=10)
+
+horizontal_vertical_separate_button = tk.Button(horizontal_vertical_frame, text="Separate Horizontal & Vertical Photos", command=photos_horizontal_vertical_separate)
+horizontal_vertical_separate_button.pack()
+
 
 
 logger.info("App UI Loaded.")
