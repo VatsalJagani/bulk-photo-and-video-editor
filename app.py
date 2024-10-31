@@ -1,4 +1,7 @@
+import os
+import threading
 import tkinter as tk
+from tkinter import ttk
 from tkinterdnd2 import TkinterDnD, DND_FILES
 
 import logger_manager
@@ -19,19 +22,117 @@ resize_aspect_ratio_var = tk.StringVar()  # Aspect ratio / width-height input
 
 
 def drag_and_drop(event):
-    folder_path.set(event.data)
-    print(f"folder path - {event.data}")
+    _path = event.data.strip()
+    _path = _path.strip("{}")
+    folder_path.set(_path)
 
 
 # Photos bulk change options
+def _get_folder_path():
+    print("_get_folder_path")
+    _path = folder_path.get()
+    if not _path:
+        info_msg.set("")
+        success_msg.set("")
+        failure_msg.set("No folder path provided.")
+        return
+
+    if not os.path.isdir(_path):
+        info_msg.set("")
+        success_msg.set("")
+        failure_msg.set("Provided path is not a folder.")
+        return
+
+    return _path
+
+
+def _get_images(dir_path):
+    return [os.path.join(dir_path, filename) 
+            for filename in os.listdir(dir_path)
+            if filename.lower().endswith(('.jpg', '.jpeg', '.png'))]
+
+
+def _process_images_with_progress_bar(dir_path, function, extra_function_args=[]):
+    print("_process_images_with_progress_bar")
+    images = _get_images(dir_path)
+
+    # Create and display the progress bar
+    # TODO - somehow progressbar does not display on the screen, maybe it is behind some other element.
+    progress_bar = ttk.Progressbar(root, length=len(images), mode='determinate')
+    progress_bar.pack(pady=20)
+    progress_bar['value'] = 0
+
+    # Function to update the progress bar
+    def update_progress():
+        progress_bar['value'] += 1
+        root.update_idletasks()  # Update the UI
+
+    def process_images():
+        for img in images:
+            arg = (img, *extra_function_args)
+            function(*arg)  # Call the function with arguments
+            update_progress()  # Update the progress bar after processing an image
+        
+        # After processing all images, remove the progress bar
+        progress_bar.pack_forget()
+
+    # Start the image processing in a separate thread
+    threading.Thread(target=process_images).start()
+
+
 def photos_resize():
-    info_msg.set(f"Resizing photos - {folder_path.get()}")
+    print("photos_resize")
+    _path = _get_folder_path()
+    if not _path:
+        return
+
+    info_msg.set(f"Resizing photos in progress - {_path}")
+    _process_images_with_progress_bar(_path, abc)
+    changed, unchanged = 0, 0
+    info_msg.set("")
+    failure_msg.set("")
+    success_msg.set(f"Successfully resized {changed} images. While no change on {unchanged} images.")
+
 
 def photos_ai_rotate():
-    info_msg.set(f"Rotating photos - {folder_path.get()}")
+    print("photos_ai_rotate")
+    _path = _get_folder_path()
+    if not _path:
+        return
+
+    info_msg.set(f"AI based photos rotation in progress - {_path}")
+    _process_images_with_progress_bar(_path, abc, extra_function_args=["3*4"])
+    changed, unchanged = 0, 0
+    info_msg.set("")
+    failure_msg.set("")
+    success_msg.set(f"Successfully AI Rotated {changed} images. While no change on {unchanged} images.")
+
 
 def photos_horizontal_vertical_separate():
-    info_msg.set(f"Separating horizontal and vertical photos - {folder_path.get()}")
+    print("photos_horizontal_vertical_separate")
+    _path = _get_folder_path()
+    if not _path:
+        return
+
+    info_msg.set(f"Separating photos horizontal/vertical in progress - {_path}")
+    horizontal, vertical = 0, 0
+    _process_images_with_progress_bar(_path, abc)
+    info_msg.set("")
+    failure_msg.set("")
+    success_msg.set(f"Successfully moved {horizontal} images to horizontal and {vertical} images to vertical folder.")
+
+
+def photos_all_processing():
+    print("photos_all_processing")
+    _path = _get_folder_path()
+    if not _path:
+        return
+    # TODO
+    changed, unchanged = 0, 0
+    info_msg.set("")
+    failure_msg.set("")
+    success_msg.set(f"Successfully processed all images.")
+
 
 
 # Header Label
@@ -93,7 +194,16 @@ horizontal_vertical_frame.pack(padx=10, pady=5)
 
 horizontal_vertical_separate_button = tk.Button(horizontal_vertical_frame, text="Separate Horizontal & Vertical Photos", command=photos_horizontal_vertical_separate, bg='#00bfff', fg='black', width=40,
                              highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
-horizontal_vertical_separate_button.pack()
+horizontal_vertical_separate_button.pack(pady=5)
+
+# All Processes
+all_photo_process_frame = tk.Frame(root)
+all_photo_process_frame.pack(padx=10, pady=5)
+
+all_photo_process_button = tk.Button(horizontal_vertical_frame, text="All Photo Processing", command=photos_all_processing, bg='#00bf00', fg='black', width=40,
+                             highlightbackground='#00bf00', highlightcolor='#00bf00', activebackground='#009900')
+all_photo_process_button.pack(pady=5)
+
 
 
 
