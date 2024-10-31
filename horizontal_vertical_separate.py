@@ -1,6 +1,7 @@
 import os
 from PIL import Image
 
+
 def separate_photos(input_folder):
     """Separates horizontal and vertical photos from an input folder into subfolders.
 
@@ -31,7 +32,6 @@ def separate_photos(input_folder):
                 new_path = os.path.join(vertical_folder, filename)
                 os.rename(file_path, new_path)
 
-if __name__ == '__main__':
-    input_folder = 'path/to/your/input/folder'
 
-    separate_photos(input_folder)
+if __name__ == '__main__':
+    separate_photos("images")
