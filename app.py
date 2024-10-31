@@ -9,20 +9,16 @@ logger.info("App Started.")
 root = TkinterDnD.Tk()
 root.title('Bulk Photo Modification')
 root.geometry('600x600')
-root.config(bg='#fcba03')
-
+root.config(bg='#f0f0f0')
 
 folder_path = tk.StringVar()   # Folder path
-
 info_msg = tk.StringVar()   # Success msg
 success_msg = tk.StringVar()   # Success msg
 failure_msg = tk.StringVar()   # Failure msg
-
-resize_aspect_ratio_var = tk.StringVar()  # aspect ratio / width-height input
+resize_aspect_ratio_var = tk.StringVar()  # Aspect ratio / width-height input
 
 
 def drag_and_drop(event):
-    global folder_path
     folder_path.set(event.data)
     print(f"folder path - {event.data}")
 
@@ -38,67 +34,65 @@ def photos_horizontal_vertical_separate():
     info_msg.set(f"Separating horizontal and vertical photos - {folder_path.get()}")
 
 
-tk.Label(root, text='Selected Path of the Folder', bg='#fcba03').pack(anchor=tk.NW, padx=10)
-tk.Label(root, textvariable=folder_path, bg='#aa9999').pack(anchor=tk.NW, padx=10)
+# Header Label
+header_label = tk.Label(root, text='Selected Path of the Folder', bg='#f0f0f0', font=('Arial', 12))
+header_label.pack(anchor=tk.NW, padx=10, pady=(10, 0))
 
+# Folder Path Display
+path_label = tk.Label(root, textvariable=folder_path, bg='#d9edf7', relief=tk.SUNKEN, width=60)
+path_label.pack(anchor=tk.NW, padx=(10, 5), pady=(0, 10))
 
-# Create a LabelFrame with a fixed height
-lframe = tk.LabelFrame(root, text='', bg='#fcba03', height=80)
+# Create a LabelFrame for drag-and-drop
+lframe = tk.LabelFrame(root, text='', bg='#d9edf7', height=80)
 lframe.pack(fill=tk.X, padx=10, pady=10)
 
-# Create a Label with dynamic width and fixed height
-d_box = tk.Label(
-    lframe,
-    bg='#fcba03',
-    text='Drag and Drop the folder with Photos here',
-    height=5,  # Set height in terms of text lines
-    anchor='center'  # Center the text vertically
-)
-d_box.pack(fill=tk.X)  # Fill the width of the LabelFrame
+# Drag-and-Drop Instruction
+d_box = tk.Label(lframe, bg='#d9edf7', text='Drag and Drop the folder with Photos here', height=3, anchor='center')
+d_box.pack(fill=tk.X, padx=10, pady=10)
 
-# Fix the height of the LabelFrame in terms of pixels
-lframe.update_idletasks()  # Ensure the LabelFrame has updated dimensions
-lframe.config(height=d_box.winfo_reqheight())  # Set the LabelFrame height based on the Label
-
-
+# Set up the drag-and-drop functionality
 lframe.drop_target_register(DND_FILES)
 lframe.dnd_bind('<<Drop>>', drag_and_drop)
 
-
 # Success and Failure Messages
-tk.Label(root, textvariable=info_msg, bg='#aa9999').pack(anchor=tk.NW, padx=10)
-tk.Label(root, textvariable=success_msg, bg='#009900').pack(anchor=tk.NW, padx=10)
-tk.Label(root, textvariable=failure_msg, bg='#990000').pack(anchor=tk.NW, padx=10)
+info_label = tk.Label(root, textvariable=info_msg, bg='#d9edf7', width=60)
+info_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 0))
+
+success_label = tk.Label(root, textvariable=success_msg, bg='#d4edda', width=60)
+success_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 0))
+
+failure_label = tk.Label(root, textvariable=failure_msg, bg='#f8d7da', width=60)
+failure_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 10))
 
 
-
-# AI Rotate Photo
+# AI Rotate Photo Button
 ai_rotate_frame = tk.Frame(root)
-ai_rotate_frame.pack(padx=10, pady=10)
+ai_rotate_frame.pack(padx=10, pady=5)
 
-ai_rotate_button = tk.Button(ai_rotate_frame, text="AI based Photo Rotate", command=photos_ai_rotate)
+ai_rotate_button = tk.Button(ai_rotate_frame, text="AI based Photo Rotate", command=photos_ai_rotate, bg='#00bfff', fg='black', width=25,
+                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
 ai_rotate_button.pack()
 
-
-# Resize Photo
+# Resize Photo Section
 resize_frame = tk.Frame(root)
-resize_frame.pack(padx=10, pady=10)
+resize_frame.pack(padx=10, pady=5)
 
-label = tk.Label(resize_frame, text="Enter Photos Size/Aspect Ratio:")
+label = tk.Label(resize_frame, text="Enter Photos Size/Aspect Ratio:", bg='#f0f0f0')
 label.pack(side=tk.LEFT)
 
-resize_input = tk.Entry(resize_frame, textvariable=resize_aspect_ratio_var)
-resize_input.pack(side=tk.LEFT)
+resize_input = tk.Entry(resize_frame, textvariable=resize_aspect_ratio_var, width=20)
+resize_input.pack(side=tk.LEFT, padx=(5, 10))
 
-resize_button = tk.Button(resize_frame, text="Photos Resize", command=photos_resize)
-resize_button.pack(side=tk.LEFT, padx=(5, 0))  # Add padding to separate from entry
+resize_button = tk.Button(resize_frame, text="Photos Resize", command=photos_resize, bg='#00bfff', fg='black',
+                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
+resize_button.pack(side=tk.LEFT)
 
-
-# Horizontal/vertical separation
+# Horizontal/Vertical Separation Button
 horizontal_vertical_frame = tk.Frame(root)
-horizontal_vertical_frame.pack(padx=10, pady=10)
+horizontal_vertical_frame.pack(padx=10, pady=5)
 
-horizontal_vertical_separate_button = tk.Button(horizontal_vertical_frame, text="Separate Horizontal & Vertical Photos", command=photos_horizontal_vertical_separate)
+horizontal_vertical_separate_button = tk.Button(horizontal_vertical_frame, text="Separate Horizontal & Vertical Photos", command=photos_horizontal_vertical_separate, bg='#00bfff', fg='black', width=40,
+                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
 horizontal_vertical_separate_button.pack()
 
 
