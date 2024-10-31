@@ -1,4 +1,7 @@
 .venv
+*.pyc
+*pyo
 .DS_Store
 
 images/fixed_images/*
+v_bulk_photo_manager_app.log
