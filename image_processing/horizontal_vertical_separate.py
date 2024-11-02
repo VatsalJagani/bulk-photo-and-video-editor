@@ -1,37 +1,42 @@
 import os
 from PIL import Image
+from image_processing.base_processor import ImagesProcessor
 
 
-def separate_photos(input_folder):
-    """Separates horizontal and vertical photos from an input folder into subfolders.
-
-    Args:
-        input_folder: The path to the input folder containing the photos.
-    """
-
-    horizontal_folder = os.path.join(input_folder, 'horizontal')
-    vertical_folder = os.path.join(input_folder, 'vertical')
-
-    if not os.path.exists(horizontal_folder):
-        os.makedirs(horizontal_folder)
-    if not os.path.exists(vertical_folder):
-        os.makedirs(vertical_folder)
-
-    for filename in os.listdir(input_folder):
-        if filename.endswith(('.jpg', '.jpeg', '.png')):
-            file_path = os.path.join(input_folder, filename)
-            img = Image.open(file_path)
-            width, height = img.size
-
-            if width > height:
-                # Image is horizontal
-                new_path = os.path.join(horizontal_folder, filename)
-                os.rename(file_path, new_path)
+class SeparateHorizontalVerticalImagesProcessor(ImagesProcessor):
+    def process(self):
+        horizontal = 0
+        vertical = 0
+        for file in self.images:
+            if self.rename_vertical_horizontal_photos_with_prefix(file) == "h_":
+                horizontal += 1
             else:
-                # Image is vertical
-                new_path = os.path.join(vertical_folder, filename)
-                os.rename(file_path, new_path)
+                vertical += 1
+            self.increment_progress_var()
+
+        self.result[0] = (horizontal, vertical)
+        self.result[1] = None
 
 
-if __name__ == '__main__':
-    separate_photos("images")
+    def rename_vertical_horizontal_photos_with_prefix(self, image_path):
+        img = Image.open(image_path)
+        width, height = img.size
+        img.close()
+
+        directory, filename = os.path.split(image_path)
+        name, ext = os.path.splitext(filename)
+
+        prefix = ""
+
+        if width > height:
+            # Image is horizontal
+            prefix = "h_"
+        else:
+            # Image is vertical
+            prefix = "v_"
+
+        new_filename = f"{prefix}{name}{ext}"
+        new_file_path = os.path.join(directory, new_filename)
+        os.rename(image_path, new_file_path)
+
+        return prefix

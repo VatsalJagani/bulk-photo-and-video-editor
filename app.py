@@ -6,6 +6,7 @@ from tkinterdnd2 import TkinterDnD, DND_FILES
 
 from image_processing.fix_image_orientation_with_ml import AiBasedImageRotationProcessor
 from image_processing.resize_image_to_aspect_ratio import ResizeImageToAspectRatioProcessor
+from image_processing.horizontal_vertical_separate import SeparateHorizontalVerticalImagesProcessor
 
 import logger_manager
 logger = logger_manager.setup_logging("app")
@@ -151,7 +152,7 @@ def photos_horizontal_vertical_separate():
     info_msg.set(f"Separating horizontal and vertical photos progress - {_path}")
     success_msg.set("")
     failure_msg.set("")
-    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
+    _process_images_with_progress_bar(_path, SeparateHorizontalVerticalImagesProcessor, photo_horizontal_vertical_separate_callback_function)
 
 
 
