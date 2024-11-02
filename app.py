@@ -19,6 +19,24 @@ info_msg = tk.StringVar()   # Success msg
 success_msg = tk.StringVar()   # Success msg
 failure_msg = tk.StringVar()   # Failure msg
 resize_aspect_ratio_var = tk.StringVar()  # Aspect ratio / width-height input
+progress_var = tk.DoubleVar()
+
+
+import time
+def abc(images, progress_var, result, *arg):
+    print(f"abc -> {arg}")
+
+    total_operations = len(images)
+
+    for i in images:
+        time.sleep(5)
+        progress_var.set((i + 1) / total_operations * 100)
+
+    progress_var.set(100)
+    print("abc completed")
+    result.append((5, 5))
+    result.append(None)
+
 
 
 def drag_and_drop(event):
@@ -47,51 +65,47 @@ def _get_folder_path():
 
 
 def _get_images(dir_path):
+    return [1, 2, 3, 4, 5]
     return [os.path.join(dir_path, filename) 
             for filename in os.listdir(dir_path)
             if filename.lower().endswith(('.jpg', '.jpeg', '.png'))]
 
 
-def _process_images_with_progress_bar(dir_path, function, extra_function_args=[]):
+def _process_images_with_progress_bar(dir_path, function, callback_function, extra_function_args=[]):
     print("_process_images_with_progress_bar")
     images = _get_images(dir_path)
 
-    # Create and display the progress bar
-    # TODO - somehow progressbar does not display on the screen, maybe it is behind some other element.
-    progress_bar = ttk.Progressbar(root, length=len(images), mode='determinate')
-    progress_bar.pack(pady=20)
-    progress_bar['value'] = 0
+    progress_var.set(0)  # Reset progress bar
 
-    # Function to update the progress bar
-    def update_progress():
-        progress_bar['value'] += 1
-        root.update_idletasks()  # Update the UI
+    # Start background thread for processing
+    result = []
+    arg = (images, progress_var, result, *extra_function_args)
+    thread = threading.Thread(target=function, args=arg)
+    thread.start()
 
-    def process_images():
-        for img in images:
-            arg = (img, *extra_function_args)
-            function(*arg)  # Call the function with arguments
-            update_progress()  # Update the progress bar after processing an image
-        
-        # After processing all images, remove the progress bar
-        progress_bar.pack_forget()
+    def check_thread():
+        print("inside check_thread")
+        if thread.is_alive():
+            print("inside thread.is_alive")
+            root.after(100, check_thread)
+        else:
+            callback_function(result[0], result[1])
 
-    # Start the image processing in a separate thread
-    threading.Thread(target=process_images).start()
+    # Update the UI
+    root.after(100, check_thread)
+    print("end _process_images_with_progress_bar")
 
 
-def photos_resize():
-    print("photos_resize")
-    _path = _get_folder_path()
-    if not _path:
-        return
 
-    info_msg.set(f"Resizing photos in progress - {_path}")
-    _process_images_with_progress_bar(_path, abc)
-    changed, unchanged = 0, 0
+def photo_ai_rotate_callback_function(success, error):
     info_msg.set("")
-    failure_msg.set("")
-    success_msg.set(f"Successfully resized {changed} images. While no change on {unchanged} images.")
+    if error:
+        failure_msg.set(error)
+        success_msg.set("")
+    else:
+        changed, unchanged = success
+        failure_msg.set("")
+        success_msg.set(f"Successfully AI rotated {changed} images. While no change on {unchanged} images.")
 
 
 def photos_ai_rotate():
@@ -101,11 +115,45 @@ def photos_ai_rotate():
         return
 
     info_msg.set(f"AI based photos rotation in progress - {_path}")
-    _process_images_with_progress_bar(_path, abc, extra_function_args=["3*4"])
-    changed, unchanged = 0, 0
-    info_msg.set("")
+    success_msg.set("")
     failure_msg.set("")
-    success_msg.set(f"Successfully AI Rotated {changed} images. While no change on {unchanged} images.")
+    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
+
+
+
+def photo_resize_callback_function(success, error):
+    info_msg.set("")
+    if error:
+        failure_msg.set(error)
+        success_msg.set("")
+    else:
+        changed, unchanged = success
+        failure_msg.set("")
+        success_msg.set(f"Successfully resized {changed} images. While no change on {unchanged} images.")
+
+
+def photos_resize():
+    print("photos_resize")
+    _path = _get_folder_path()
+    if not _path:
+        return
+
+    info_msg.set(f"Photo Resizing is in progress - {_path}")
+    success_msg.set("")
+    failure_msg.set("")
+    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
+
+
+
+def photo_horizontal_vertical_separate_callback_function(success, error):
+    info_msg.set("")
+    if error:
+        failure_msg.set(error)
+        success_msg.set("")
+    else:
+        horizontal, vertical = success
+        failure_msg.set("")
+        success_msg.set(f"Successfully separated horizontal ({horizontal}) and vertical ({vertical}) photos.")
 
 
 def photos_horizontal_vertical_separate():
@@ -114,12 +162,21 @@ def photos_horizontal_vertical_separate():
     if not _path:
         return
 
-    info_msg.set(f"Separating photos horizontal/vertical in progress - {_path}")
-    horizontal, vertical = 0, 0
-    _process_images_with_progress_bar(_path, abc)
-    info_msg.set("")
+    info_msg.set(f"Separating horizontal and vertical photos progress - {_path}")
+    success_msg.set("")
     failure_msg.set("")
-    success_msg.set(f"Successfully moved {horizontal} images to horizontal and {vertical} images to vertical folder.")
+    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
+
+
+
+def photo_all_processes_callback_function(success, error):
+    info_msg.set("")
+    if error:
+        failure_msg.set(error)
+        success_msg.set("")
+    else:
+        failure_msg.set("")
+        success_msg.set(f"Successfully completed all processes on all images.")
 
 
 def photos_all_processing():
@@ -127,11 +184,11 @@ def photos_all_processing():
     _path = _get_folder_path()
     if not _path:
         return
-    # TODO
-    changed, unchanged = 0, 0
-    info_msg.set("")
+
+    info_msg.set(f"All processing on photos - {_path}")
+    success_msg.set("")
     failure_msg.set("")
-    success_msg.set(f"Successfully processed all images.")
+    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
 
 
 
@@ -164,6 +221,10 @@ success_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 0))
 
 failure_label = tk.Label(root, textvariable=failure_msg, bg='#f8d7da', width=60)
 failure_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 10))
+
+# Progress Bar
+progress_bar = ttk.Progressbar(root, variable=progress_var, maximum=100)
+progress_bar.pack(pady=20, padx=20, fill=tk.X)
 
 
 # AI Rotate Photo Button
