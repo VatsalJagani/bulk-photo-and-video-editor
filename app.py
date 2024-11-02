@@ -4,7 +4,8 @@ import tkinter as tk
 from tkinter import ttk
 from tkinterdnd2 import TkinterDnD, DND_FILES
 
-from image_processing.fix_image_orientation_with_ml import AiBasedPhotoRotationProcessor
+from image_processing.fix_image_orientation_with_ml import AiBasedImageRotationProcessor
+from image_processing.resize_image_to_aspect_ratio import ResizeImageToAspectRatioProcessor
 
 import logger_manager
 logger = logger_manager.setup_logging("app")
@@ -102,7 +103,7 @@ def photos_ai_rotate():
     info_msg.set(f"AI based photos rotation in progress - {_path}")
     success_msg.set("")
     failure_msg.set("")
-    _process_images_with_progress_bar(_path, AiBasedPhotoRotationProcessor, photo_ai_rotate_callback_function)
+    _process_images_with_progress_bar(_path, AiBasedImageRotationProcessor, photo_ai_rotate_callback_function)
 
 
 
@@ -126,7 +127,7 @@ def photos_resize():
     info_msg.set(f"Photo Resizing is in progress - {_path}")
     success_msg.set("")
     failure_msg.set("")
-    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
+    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((15360, 8640),))
 
 
 

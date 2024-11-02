@@ -20,7 +20,7 @@ model.eval()
 transform = albu.Compose([albu.Resize(height=224, width=224), albu.Normalize(p=1)], p=1)
 
 
-class AiBasedPhotoRotationProcessor(ImagesProcessor):
+class AiBasedImageRotationProcessor(ImagesProcessor):
     def process(self):
         changed = 0
         unchanged = 0
@@ -63,13 +63,7 @@ class AiBasedPhotoRotationProcessor(ImagesProcessor):
             # Load the image and rotate
             img = Image.open(image_path)
             rotated_img = img.rotate(predicted_angle, expand=True)
-
-            # Save the rotated image to the new temp file
-            base, ext = os.path.splitext(image_path)
-            new_image_path = f"{base}_rotated{ext}"
-            rotated_img.save(new_image_path)
-            # Rename the file to original name
-            os.replace(new_image_path, image_path)
+            self.resave_image(image_path, rotated_img)
             return True
         else:
             return False
