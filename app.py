@@ -4,6 +4,8 @@ import tkinter as tk
 from tkinter import ttk
 from tkinterdnd2 import TkinterDnD, DND_FILES
 
+from image_processing.fix_image_orientation_with_ml import AiBasedPhotoRotationProcessor
+
 import logger_manager
 logger = logger_manager.setup_logging("app")
 logger.info("App Started.")
@@ -22,27 +24,13 @@ resize_aspect_ratio_var = tk.StringVar()  # Aspect ratio / width-height input
 progress_var = tk.DoubleVar()
 
 
-import time
-def abc(images, progress_var, result, *arg):
-    print(f"abc -> {arg}")
-
-    total_operations = len(images)
-
-    for i in images:
-        time.sleep(5)
-        progress_var.set((i + 1) / total_operations * 100)
-
-    progress_var.set(100)
-    print("abc completed")
-    result.append((5, 5))
-    result.append(None)
-
 
 
 def drag_and_drop(event):
     _path = event.data.strip()
     _path = _path.strip("{}")
     folder_path.set(_path)
+
 
 
 # Photos bulk change options
@@ -65,34 +53,31 @@ def _get_folder_path():
 
 
 def _get_images(dir_path):
-    return [1, 2, 3, 4, 5]
     return [os.path.join(dir_path, filename) 
             for filename in os.listdir(dir_path)
             if filename.lower().endswith(('.jpg', '.jpeg', '.png'))]
 
 
-def _process_images_with_progress_bar(dir_path, function, callback_function, extra_function_args=[]):
+def _process_images_with_progress_bar(dir_path, image_processor_cls, callback_function, extra_function_args=()):
     print("_process_images_with_progress_bar")
     images = _get_images(dir_path)
 
     progress_var.set(0)  # Reset progress bar
 
     # Start background thread for processing
-    result = []
-    arg = (images, progress_var, result, *extra_function_args)
-    thread = threading.Thread(target=function, args=arg)
+    result = [None, None]
+    image_processor_obj = image_processor_cls(logger, images, progress_var, result)
+    thread = threading.Thread(target=image_processor_obj.process, args=extra_function_args)
     thread.start()
 
     def check_thread():
-        print("inside check_thread")
         if thread.is_alive():
-            print("inside thread.is_alive")
-            root.after(100, check_thread)
+            root.after(500, check_thread)
         else:
             callback_function(result[0], result[1])
 
     # Update the UI
-    root.after(100, check_thread)
+    root.after(500, check_thread)
     print("end _process_images_with_progress_bar")
 
 
@@ -117,7 +102,7 @@ def photos_ai_rotate():
     info_msg.set(f"AI based photos rotation in progress - {_path}")
     success_msg.set("")
     failure_msg.set("")
-    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
+    _process_images_with_progress_bar(_path, AiBasedPhotoRotationProcessor, photo_ai_rotate_callback_function)
 
 
 
