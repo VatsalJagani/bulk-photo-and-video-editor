@@ -22,7 +22,7 @@ folder_path = tk.StringVar()   # Folder path
 info_msg = tk.StringVar()   # Success msg
 success_msg = tk.StringVar()   # Success msg
 failure_msg = tk.StringVar()   # Failure msg
-resize_aspect_ratio_var = tk.StringVar()  # Aspect ratio / width-height input
+resize_aspect_ratio_var = tk.StringVar(value="15360*8640")  # Aspect ratio / width-height input
 progress_var = tk.DoubleVar()
 
 
@@ -128,7 +128,15 @@ def photos_resize():
     info_msg.set(f"Photo Resizing is in progress - {_path}")
     success_msg.set("")
     failure_msg.set("")
-    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((15360, 8640),))
+
+    try:
+        l = resize_aspect_ratio_var.get().split("*")
+        width = float(l[0].strip())
+        height = float(l[1].strip())
+    except:
+        print(f"Unable to read the aspect ratio - {resize_aspect_ratio_var.get()}")
+        width, height = 15360, 8640
+    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((width, height),))
 
 
 
