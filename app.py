@@ -5,7 +5,7 @@ from tkinter import ttk
 from tkinterdnd2 import TkinterDnD, DND_FILES
 
 from image_processing.fix_image_orientation_with_ml import AiBasedImageRotationProcessor
-from image_processing.resize_image_to_aspect_ratio import ResizeImageToAspectRatioProcessor
+from image_processing.resize_image_to_aspect_ratio import ResizeImageToAspectRatioProcessor, RESIZE_STRATEGY_CROP, RESIZE_STRATEGY_BLANK_SIDES, RESIZE_STRATEGY_STRETCH
 from image_processing.horizontal_vertical_separate import SeparateHorizontalVerticalImagesProcessor
 
 import logger_manager
@@ -22,6 +22,7 @@ folder_path = tk.StringVar()   # Folder path
 info_msg = tk.StringVar()   # Success msg
 success_msg = tk.StringVar()   # Success msg
 failure_msg = tk.StringVar()   # Failure msg
+resize_strategy_var = tk.StringVar(value=RESIZE_STRATEGY_CROP)
 resize_aspect_ratio_var = tk.StringVar(value="15360*8640")  # Aspect ratio / width-height input
 progress_var = tk.DoubleVar()
 
@@ -136,7 +137,8 @@ def photos_resize():
     except:
         print(f"Unable to read the aspect ratio - {resize_aspect_ratio_var.get()}")
         width, height = 15360, 8640
-    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((width, height),))
+
+    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((width, height),resize_strategy_var.get(),))
 
 
 
@@ -162,28 +164,6 @@ def photos_horizontal_vertical_separate():
     failure_msg.set("")
     _process_images_with_progress_bar(_path, SeparateHorizontalVerticalImagesProcessor, photo_horizontal_vertical_separate_callback_function)
 
-
-
-def photo_all_processes_callback_function(success, error):
-    info_msg.set("")
-    if error:
-        failure_msg.set(error)
-        success_msg.set("")
-    else:
-        failure_msg.set("")
-        success_msg.set(f"Successfully completed all processes on all images.")
-
-
-def photos_all_processing():
-    print("photos_all_processing")
-    _path = _get_folder_path()
-    if not _path:
-        return
-
-    info_msg.set(f"All processing on photos - {_path}")
-    success_msg.set("")
-    failure_msg.set("")
-    _process_images_with_progress_bar(_path, abc, photo_ai_rotate_callback_function, extra_function_args=["3*4"])
 
 
 
@@ -230,7 +210,41 @@ ai_rotate_button = tk.Button(ai_rotate_frame, text="AI based Photo Rotate", comm
                              highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
 ai_rotate_button.pack()
 
+
 # Resize Photo Section
+resize_strategy_frame = ttk.Frame(root, padding=5)
+resize_strategy_frame.pack(padx=20, pady=0)
+
+# Left label (explains the functionality)
+resize_strategy_label = ttk.Label(resize_strategy_frame, text="Image Resizing Method", anchor="w")
+resize_strategy_label.pack(side="left", padx=5)
+
+# Create the radio buttons for 3 options
+resize_strategy_crop_button = ttk.Radiobutton(
+    resize_strategy_frame,
+    text="Crop",
+    variable=resize_strategy_var,
+    value=RESIZE_STRATEGY_CROP
+)
+resize_strategy_crop_button.pack(side="left", padx=5)
+
+resize_strategy_stretch_button = ttk.Radiobutton(
+    resize_strategy_frame,
+    text="Stretch",
+    variable=resize_strategy_var,
+    value=RESIZE_STRATEGY_STRETCH
+)
+resize_strategy_stretch_button.pack(side="left", padx=5)
+
+resize_strategy_add_blank_sides_button = ttk.Radiobutton(
+    resize_strategy_frame,
+    text="Add Blank Sides",
+    variable=resize_strategy_var,
+    value=RESIZE_STRATEGY_BLANK_SIDES
+)
+resize_strategy_add_blank_sides_button.pack(side="left", padx=5)
+
+
 resize_frame = tk.Frame(root)
 resize_frame.pack(padx=10, pady=5)
 
@@ -251,15 +265,6 @@ horizontal_vertical_frame.pack(padx=10, pady=5)
 horizontal_vertical_separate_button = tk.Button(horizontal_vertical_frame, text="Separate Horizontal & Vertical Photos", command=photos_horizontal_vertical_separate, bg='#00bfff', fg='black', width=40,
                              highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
 horizontal_vertical_separate_button.pack(pady=5)
-
-# All Processes
-all_photo_process_frame = tk.Frame(root)
-all_photo_process_frame.pack(padx=10, pady=5)
-
-all_photo_process_button = tk.Button(horizontal_vertical_frame, text="All Photo Processing", command=photos_all_processing, bg='#00bf00', fg='black', width=40,
-                             highlightbackground='#00bf00', highlightcolor='#00bf00', activebackground='#009900')
-all_photo_process_button.pack(pady=5)
-
 
 
 

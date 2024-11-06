@@ -1,13 +1,18 @@
-from PIL import Image
+from PIL import Image, ImageOps
 from image_processing.base_processor import ImagesProcessor
 
 
+RESIZE_STRATEGY_CROP = "RESIZE_STRATEGY_CROP"
+RESIZE_STRATEGY_BLANK_SIDES = "RESIZE_STRATEGY_BLANK_SIDES"
+RESIZE_STRATEGY_STRETCH = "RESIZE_STRATEGY_STRETCH"
+
+
 class ResizeImageToAspectRatioProcessor(ImagesProcessor):
-    def process(self, target_aspect_ratio, stretch=True, handle_horizontal_vertical_gracefully=True):
+    def process(self, target_aspect_ratio, resize_strategy=RESIZE_STRATEGY_CROP, handle_horizontal_vertical_gracefully=True):
         changed = 0
         unchanged = 0
         for file in self.images:
-            if self.resize_to_aspect_ratio(file, target_aspect_ratio, stretch, handle_horizontal_vertical_gracefully):
+            if self.resize_to_aspect_ratio(file, target_aspect_ratio, resize_strategy, handle_horizontal_vertical_gracefully):
                 changed += 1
             else:
                 unchanged += 1
@@ -17,9 +22,10 @@ class ResizeImageToAspectRatioProcessor(ImagesProcessor):
         self.result[1] = None
 
 
-    def resize_to_aspect_ratio(self, image_path, target_aspect_ratio, stretch=True, handle_horizontal_vertical_gracefully=True):
+    def resize_to_aspect_ratio(self, image_path, target_aspect_ratio, resize_strategy=RESIZE_STRATEGY_CROP, handle_horizontal_vertical_gracefully=True):
         # Open the original image
         img = Image.open(image_path)
+        img = ImageOps.exif_transpose(img)
         original_width, original_height = img.size
         original_aspect_ratio = original_width / original_height
 
@@ -38,12 +44,36 @@ class ResizeImageToAspectRatioProcessor(ImagesProcessor):
             return False
 
         img_resized = None
-        if stretch:
+        if resize_strategy == RESIZE_STRATEGY_STRETCH:
             # Stretch the image to match the target aspect ratio
             new_width = original_width
             new_height = int(new_width / target_aspect_ratio)
             img_resized = img.resize((new_width, new_height), Image.LANCZOS)
-        else:
+
+        elif resize_strategy == RESIZE_STRATEGY_CROP:
+            # If the original aspect ratio is greater than the target aspect ratio, crop the width
+            if original_aspect_ratio > target_aspect_ratio:
+                # Original is wider, calculate new width
+                new_width = int(original_height * target_aspect_ratio)
+                new_height = original_height
+                
+                # Crop equally from both sides
+                left = (original_width - new_width) // 2
+                right = left + new_width
+                img_resized = img.crop((left, 0, right, new_height))
+
+            # If the original aspect ratio is less than the target aspect ratio, crop the height
+            else:
+                # Original is taller, calculate new height
+                new_height = int(original_width / target_aspect_ratio)
+                new_width = original_width
+                
+                # Crop equally from top and bottom
+                top = (original_height - new_height) // 2
+                bottom = top + new_height
+                img_resized = img.crop((0, top, new_width, bottom))
+
+        else:   # Add blank sides
             # Crop the image to match the target aspect ratio
             if original_aspect_ratio > target_aspect_ratio:
                 # Original is wider, calculate new height
@@ -53,18 +83,18 @@ class ResizeImageToAspectRatioProcessor(ImagesProcessor):
                 # Original is taller, calculate new width
                 new_width = original_width
                 new_height = int(new_width / target_aspect_ratio)
-            
+
             # Resize the image to the new dimensions
             img_resized = img.resize((new_width, new_height), Image.LANCZOS)
             
             # Calculate the cropping box
-            left = (new_width - original_width) // 2
-            top = (new_height - original_height) // 2
+            left = round((new_width - original_width) / 2)
+            top = round((new_height - original_height) / 2)
             right = left + original_width
             bottom = top + original_height
 
             img_resized = img_resized.crop((left, top, right, bottom))
 
-        # img_resized.save(image_path)  #, quality=95)
-        self.resave_image(image_path, img_resized)
+        # Save the image
+        self.resave_image(image_path, img_resized, img)
         return True

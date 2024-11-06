@@ -63,7 +63,7 @@ class AiBasedImageRotationProcessor(ImagesProcessor):
             # Load the image and rotate
             img = Image.open(image_path)
             rotated_img = img.rotate(predicted_angle, expand=True)
-            self.resave_image(image_path, rotated_img)
+            self.resave_image(image_path, rotated_img, img)
             return True
         else:
             return False
