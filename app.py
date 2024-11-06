@@ -24,6 +24,7 @@ success_msg = tk.StringVar()   # Success msg
 failure_msg = tk.StringVar()   # Failure msg
 resize_strategy_var = tk.StringVar(value=RESIZE_STRATEGY_CROP)
 resize_aspect_ratio_var = tk.StringVar(value="15360*8640")  # Aspect ratio / width-height input
+resize_is_fixed_size_var = tk.BooleanVar(value=False)
 progress_var = tk.DoubleVar()
 
 
@@ -132,13 +133,13 @@ def photos_resize():
 
     try:
         l = resize_aspect_ratio_var.get().split("*")
-        width = float(l[0].strip())
-        height = float(l[1].strip())
+        width = int(l[0].strip())
+        height = int(l[1].strip())
     except:
         print(f"Unable to read the aspect ratio - {resize_aspect_ratio_var.get()}")
         width, height = 15360, 8640
 
-    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((width, height),resize_strategy_var.get(),))
+    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((width, height), resize_strategy_var.get(), resize_is_fixed_size_var.get(),))
 
 
 
@@ -245,6 +246,26 @@ resize_strategy_add_blank_sides_button = ttk.Radiobutton(
 resize_strategy_add_blank_sides_button.pack(side="left", padx=5)
 
 
+# Frame to contain the labels and toggle button
+is_fixed_size_frame = ttk.Frame(root, padding=0)
+is_fixed_size_frame.pack(padx=20, pady=5)
+
+is_fixed_size_left_label = ttk.Label(is_fixed_size_frame, text="Just Match the Aspect Ratio (OFF)", anchor="e")
+is_fixed_size_left_label.pack(side="left", padx=5, pady=0)
+
+# Toggle Button (using Checkbutton widget for simplicity)
+is_fixed_size_toggle_button = ttk.Checkbutton(
+    is_fixed_size_frame,
+    variable=resize_is_fixed_size_var,
+    onvalue=True,
+    offvalue=False
+)
+is_fixed_size_toggle_button.pack(side="left", padx=5, pady=0)
+
+is_fixed_size_right_label = ttk.Label(is_fixed_size_frame, text="Match Exact Size (ON)", anchor="w")
+is_fixed_size_right_label.pack(side="left", padx=5, pady=0)
+
+
 resize_frame = tk.Frame(root)
 resize_frame.pack(padx=10, pady=5)
 
@@ -257,6 +278,7 @@ resize_input.pack(side=tk.LEFT, padx=(5, 10))
 resize_button = tk.Button(resize_frame, text="Photos Resize", command=photos_resize, bg='#00bfff', fg='black',
                              highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
 resize_button.pack(side=tk.LEFT)
+
 
 # Horizontal/Vertical Separation Button
 horizontal_vertical_frame = tk.Frame(root)
