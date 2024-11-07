@@ -25,7 +25,8 @@ failure_msg = tk.StringVar()   # Failure msg
 resize_strategy_var = tk.StringVar(value=RESIZE_STRATEGY_CROP)
 resize_aspect_ratio_var = tk.StringVar(value="15360*8640")  # Aspect ratio / width-height input
 resize_is_fixed_size_var = tk.BooleanVar(value=False)
-progress_var = tk.DoubleVar()
+progress_bar_var = tk.DoubleVar()
+progress_label_var = tk.StringVar()
 
 
 
@@ -66,11 +67,12 @@ def _process_images_with_progress_bar(dir_path, image_processor_cls, callback_fu
     print("_process_images_with_progress_bar")
     images = _get_images(dir_path)
 
-    progress_var.set(0)  # Reset progress bar
+    progress_bar_var.set(0)  # Reset progress bar
+    progress_label_var.set("Starting...")
 
     # Start background thread for processing
     result = [None, None]
-    image_processor_obj = image_processor_cls(logger, images, progress_var, result)
+    image_processor_obj = image_processor_cls(logger, images, progress_bar_var, progress_label_var, result)
     thread = threading.Thread(target=image_processor_obj.process, args=extra_function_args)
     thread.start()
 
@@ -198,14 +200,17 @@ success_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 0))
 failure_label = tk.Label(root, textvariable=failure_msg, bg='#f8d7da', width=60)
 failure_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 10))
 
-# Progress Bar
-progress_bar = ttk.Progressbar(root, variable=progress_var, maximum=100)
-progress_bar.pack(pady=20, padx=20, fill=tk.X)
+# Progress Bar & Label
+progress_label = ttk.Label(root, textvariable=progress_label_var, anchor="se")
+progress_label.pack(fill=tk.X, padx=20, pady=0)
+
+progress_bar = ttk.Progressbar(root, variable=progress_bar_var, maximum=100)
+progress_bar.pack(pady=0, padx=20, fill=tk.X)
 
 
 # AI Rotate Photo Button
 ai_rotate_frame = tk.Frame(root)
-ai_rotate_frame.pack(padx=10, pady=5)
+ai_rotate_frame.pack(padx=10, pady=10)
 
 ai_rotate_button = tk.Button(ai_rotate_frame, text="AI based Photo Rotate", command=photos_ai_rotate, bg='#00bfff', fg='black', width=25,
                              highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')

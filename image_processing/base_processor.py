@@ -2,13 +2,14 @@ import time
 
 
 class ImagesProcessor:
-    def __init__(self, logger, images, progress_var=0, result=[None, None]):
+    def __init__(self, logger, images, progress_bar_var=0, progress_label_var="", result=[None, None]):
         self.logger = logger
 
         self.images = images
         self.total_no_of_images = len(images)
 
-        self.progress_var = progress_var
+        self.progress_bar_var = progress_bar_var
+        self.progress_label_var = progress_label_var
         self.i = 0
 
         self.result = result
@@ -16,7 +17,8 @@ class ImagesProcessor:
 
     def increment_progress_var(self):
         self.i += 1
-        self.progress_var.set(self.i / self.total_no_of_images * 100)
+        self.progress_bar_var.set(self.i / self.total_no_of_images * 100)
+        self.progress_label_var.set(f"{self.i} / {self.total_no_of_images}")
 
 
     def resave_image(self, image_path, updated_img_obj, original_img_obj=None):
