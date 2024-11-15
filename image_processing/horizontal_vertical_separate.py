@@ -1,5 +1,5 @@
 import os
-from PIL import Image
+from PIL import Image, ImageOps
 from image_processing.base_processor import ImagesProcessor
 
 
@@ -20,6 +20,7 @@ class SeparateHorizontalVerticalImagesProcessor(ImagesProcessor):
 
     def rename_vertical_horizontal_photos_with_prefix(self, image_path):
         img = Image.open(image_path)
+        img = ImageOps.exif_transpose(img)
         width, height = img.size
         img.close()
 
@@ -34,9 +35,10 @@ class SeparateHorizontalVerticalImagesProcessor(ImagesProcessor):
         else:
             # Image is vertical
             prefix = "v_"
-
-        new_filename = f"{prefix}{name}{ext}"
-        new_file_path = os.path.join(directory, new_filename)
-        os.rename(image_path, new_file_path)
-
+        
+        # TODO - do not change file name again if already has prefix available
+        if not filename.startswith(prefix):
+            new_filename = f"{prefix}{name}{ext}"
+            new_file_path = os.path.join(directory, new_filename)
+            os.rename(image_path, new_file_path)
         return prefix
