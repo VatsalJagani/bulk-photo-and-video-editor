@@ -7,6 +7,7 @@ from tkinterdnd2 import TkinterDnD, DND_FILES
 from image_processing.fix_image_orientation_with_ml import AiBasedImageRotationProcessor
 from image_processing.resize_image_to_aspect_ratio import ResizeImageToAspectRatioProcessor, RESIZE_STRATEGY_CROP, RESIZE_STRATEGY_BLANK_SIDES, RESIZE_STRATEGY_STRETCH
 from image_processing.horizontal_vertical_separate import SeparateHorizontalVerticalImagesProcessor
+from image_processing.image_capture_date_change import ImageCapturedDateChangeProcessor
 
 import logger_manager
 logger = logger_manager.setup_logging("app")
@@ -25,6 +26,7 @@ failure_msg = tk.StringVar()   # Failure msg
 resize_strategy_var = tk.StringVar(value=RESIZE_STRATEGY_CROP)
 resize_aspect_ratio_var = tk.StringVar(value="15360*8640")  # Aspect ratio / width-height input
 resize_is_fixed_size_var = tk.BooleanVar(value=False)
+captured_date_change_var = tk.StringVar(value="2023-10-01")  # Captured date change input
 progress_bar_var = tk.DoubleVar()
 progress_label_var = tk.StringVar()
 
@@ -58,6 +60,13 @@ def _get_folder_path():
 
 
 def _get_images(dir_path):
+    # converting dir_path to platform specific path, for example D:/Abc will be converted to D:\Abc on Windows platform
+    dir_path = os.path.normpath(dir_path)
+    if not os.path.isdir(dir_path):
+        info_msg.set("")
+        success_msg.set("")
+        failure_msg.set("Provided path is not a folder.")
+        return []
     return [os.path.join(dir_path, filename) 
             for filename in os.listdir(dir_path)
             if filename.lower().endswith(('.jpg', '.jpeg', '.png'))]
@@ -168,6 +177,27 @@ def photos_horizontal_vertical_separate():
     _process_images_with_progress_bar(_path, SeparateHorizontalVerticalImagesProcessor, photo_horizontal_vertical_separate_callback_function)
 
 
+def photo_captured_date_change_callback_function(success, error):
+    info_msg.set("")
+    if error:
+        failure_msg.set(error)
+        success_msg.set("")
+    else:
+        changed, unchanged = success
+        failure_msg.set("")
+        success_msg.set(f"Successfully changed captured date of {changed} images. While no change on {unchanged} images.")
+
+
+def photos_captured_date_change():
+    print("photos_captured_date_change")
+    _path = _get_folder_path()
+    if not _path:
+        return
+
+    info_msg.set(f"Updating Image Capturing Date progress - {_path}")
+    success_msg.set("")
+    failure_msg.set("")
+    _process_images_with_progress_bar(_path, ImageCapturedDateChangeProcessor, photo_captured_date_change_callback_function, extra_function_args=(captured_date_change_var.get(),))
 
 
 # Header Label
@@ -293,6 +323,20 @@ horizontal_vertical_separate_button = tk.Button(horizontal_vertical_frame, text=
                              highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
 horizontal_vertical_separate_button.pack(pady=5)
 
+
+# Bulk Photo Captured Date Change
+captured_date_change_frame = tk.Frame(root)
+captured_date_change_frame.pack(padx=10, pady=5)
+
+label = tk.Label(captured_date_change_frame, text="Bulk Change Captured Date:", bg='#f0f0f0')
+label.pack(side=tk.LEFT)
+
+captured_date_change_input = tk.Entry(captured_date_change_frame, textvariable=captured_date_change_var, width=20)
+captured_date_change_input.pack(side=tk.LEFT, padx=(5, 10))
+
+captured_date_change_button = tk.Button(captured_date_change_frame, text="Captured Date Change", command=photos_captured_date_change, bg='#00bfff', fg='black',
+                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
+captured_date_change_button.pack(side=tk.LEFT)
 
 
 logger.info("App UI Loaded.")

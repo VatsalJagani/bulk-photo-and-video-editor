@@ -21,10 +21,10 @@ class ImagesProcessor:
         self.progress_label_var.set(f"{self.i} / {self.total_no_of_images}")
 
 
-    def resave_image(self, image_path, updated_img_obj, original_img_obj=None):
+    def resave_image(self, image_path, updated_img_obj, original_img_obj, exif_dict=None):
         original_img_obj.close()
         time.sleep(0.2)  # Delay as sometimes it takes a bit for Windows/OS to release the image
 
         # Save the updated image to the original file
-        updated_img_obj.save(image_path, quality=100)
+        updated_img_obj.save(image_path, quality=100, exif=exif_dict)
         updated_img_obj.close()

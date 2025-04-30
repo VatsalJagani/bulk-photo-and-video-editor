@@ -3,3 +3,4 @@ tkinterdnd2
 Pillow
 check_orientation
 iglovikov_helper_functions
+piexif
