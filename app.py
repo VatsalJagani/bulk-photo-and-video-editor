@@ -8,6 +8,8 @@ from image_processing.fix_image_orientation_with_ml import AiBasedImageRotationP
 from image_processing.resize_image_to_aspect_ratio import ResizeImageToAspectRatioProcessor, RESIZE_STRATEGY_CROP, RESIZE_STRATEGY_BLANK_SIDES, RESIZE_STRATEGY_STRETCH
 from image_processing.horizontal_vertical_separate import SeparateHorizontalVerticalImagesProcessor
 from image_processing.image_capture_date_change import ImageCapturedDateChangeProcessor
+from image_processing.reduce_image_size import ReduceImageSizeProcessor
+
 
 import logger_manager
 logger = logger_manager.setup_logging("app")
@@ -19,6 +21,7 @@ root.title('Bulk Photo Modification')
 root.geometry('600x600')
 root.config(bg='#f0f0f0')
 
+
 folder_path = tk.StringVar()   # Folder path
 info_msg = tk.StringVar()   # Success msg
 success_msg = tk.StringVar()   # Success msg
@@ -29,6 +32,7 @@ resize_is_fixed_size_var = tk.BooleanVar(value=False)
 captured_date_change_var = tk.StringVar(value="2023-10-01")  # Captured date change input
 progress_bar_var = tk.DoubleVar()
 progress_label_var = tk.StringVar()
+reduce_size_factor_var = tk.StringVar(value="0.5")  # Reduction factor input
 
 
 
@@ -200,6 +204,35 @@ def photos_captured_date_change():
     _process_images_with_progress_bar(_path, ImageCapturedDateChangeProcessor, photo_captured_date_change_callback_function, extra_function_args=(captured_date_change_var.get(),))
 
 
+def photo_reduce_size_callback_function(success, error):
+    info_msg.set("")
+    if error:
+        failure_msg.set(error)
+        success_msg.set("")
+    else:
+        changed, unchanged = success
+        failure_msg.set("")
+        success_msg.set(f"Successfully reduced size of {changed} images. While no change on {unchanged} images.")
+
+def photos_reduce_size():
+    print("photos_reduce_size")
+    _path = _get_folder_path()
+    if not _path:
+        return
+
+    info_msg.set(f"Reducing image size in progress - {_path}")
+    success_msg.set("")
+    failure_msg.set("")
+
+    try:
+        reduction_factor = float(reduce_size_factor_var.get())
+    except:
+        reduction_factor = 0.5
+
+    _process_images_with_progress_bar(_path, ReduceImageSizeProcessor, photo_reduce_size_callback_function, extra_function_args=(reduction_factor,))
+
+
+
 # Header Label
 header_label = tk.Label(root, text='Selected Path of the Folder', bg='#f0f0f0', font=('Arial', 12))
 header_label.pack(anchor=tk.NW, padx=10, pady=(10, 0))
@@ -338,6 +371,19 @@ captured_date_change_button = tk.Button(captured_date_change_frame, text="Captur
                              highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
 captured_date_change_button.pack(side=tk.LEFT)
 
+# Reduce Image Size Section (move to end)
+reduce_size_frame = tk.Frame(root)
+reduce_size_frame.pack(padx=10, pady=15)
+
+reduce_size_label = tk.Label(reduce_size_frame, text="Enter Reduction Factor (0.1-1.0):", bg='#f0f0f0')
+reduce_size_label.pack(side=tk.LEFT)
+
+reduce_size_input = tk.Entry(reduce_size_frame, textvariable=reduce_size_factor_var, width=10)
+reduce_size_input.pack(side=tk.LEFT, padx=(5, 10))
+
+reduce_size_button = tk.Button(reduce_size_frame, text="Reduce Image Size", command=photos_reduce_size, bg='#00bfff', fg='black',
+                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
+reduce_size_button.pack(side=tk.LEFT)
 
 logger.info("App UI Loaded.")
 root.mainloop()
