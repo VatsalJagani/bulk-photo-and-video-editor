@@ -1,390 +1,432 @@
+"""Bulk Photo Editor: fix, resize, sort and re-date a folder of photos."""
+
+import importlib.util
 import os
+import re
 import threading
 import tkinter as tk
-from tkinter import ttk
-from tkinterdnd2 import TkinterDnD, DND_FILES
-
-from image_processing.fix_image_orientation_with_ml import AiBasedImageRotationProcessor
-from image_processing.resize_image_to_aspect_ratio import ResizeImageToAspectRatioProcessor, RESIZE_STRATEGY_CROP, RESIZE_STRATEGY_BLANK_SIDES, RESIZE_STRATEGY_STRETCH
-from image_processing.horizontal_vertical_separate import SeparateHorizontalVerticalImagesProcessor
-from image_processing.image_capture_date_change import ImageCapturedDateChangeProcessor
-from image_processing.reduce_image_size import ReduceImageSizeProcessor
-
+from tkinter import filedialog, ttk
 
 import logger_manager
+from image_processing.base_processor import list_images
+from image_processing.horizontal_vertical_separate import (
+    SeparateHorizontalVerticalImagesProcessor,
+)
+from image_processing.image_capture_date_change import (
+    ImageCapturedDateChangeProcessor,
+    parse_date,
+)
+from image_processing.reduce_image_size import ReduceImageSizeProcessor
+from image_processing.resize_image_to_aspect_ratio import (
+    RESIZE_STRATEGY_BLANK_SIDES,
+    RESIZE_STRATEGY_CROP,
+    RESIZE_STRATEGY_STRETCH,
+    ResizeImageToAspectRatioProcessor,
+)
+
+try:  # Drag and drop is a nice extra; "Choose folder" always works.
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+except ImportError:  # pragma: no cover - depends on the machine
+    TkinterDnD = None
+    DND_FILES = None
+
 logger = logger_manager.setup_logging("app")
-logger.info("App Started.")
+
+ACCENT = "#4f46e5"
+ACCENT_DARK = "#4338ca"
+BG = "#f6f7fb"
+CARD = "#ffffff"
+TEXT = "#18181b"
+MUTED = "#6b7280"
+BORDER = "#e4e4e7"
+STATUS_COLORS = {"info": MUTED, "success": "#15803d", "error": "#b91c1c"}
+POLL_MS = 150
+AI_MODULES = ("torch", "albumentations", "check_orientation")
 
 
-root = TkinterDnD.Tk()
-root.title('Bulk Photo Modification')
-root.geometry('600x600')
-root.config(bg='#f0f0f0')
+def parse_size(value):
+    """Read sizes like ``1920x1080``, ``1920*1080``, ``16:9`` or ``16 x 9``."""
+    match = re.fullmatch(r"\s*(\d+)\s*[x×X*:]\s*(\d+)\s*", value or "")
+    if not match or 0 in (int(match.group(1)), int(match.group(2))):
+        raise ValueError("Enter a size like 1920x1080 or a ratio like 16:9.")
+    return int(match.group(1)), int(match.group(2))
 
 
-folder_path = tk.StringVar()   # Folder path
-info_msg = tk.StringVar()   # Success msg
-success_msg = tk.StringVar()   # Success msg
-failure_msg = tk.StringVar()   # Failure msg
-resize_strategy_var = tk.StringVar(value=RESIZE_STRATEGY_CROP)
-resize_aspect_ratio_var = tk.StringVar(value="15360*8640")  # Aspect ratio / width-height input
-resize_is_fixed_size_var = tk.BooleanVar(value=False)
-captured_date_change_var = tk.StringVar(value="2023-10-01")  # Captured date change input
-progress_bar_var = tk.DoubleVar()
-progress_label_var = tk.StringVar()
-reduce_size_factor_var = tk.StringVar(value="0.5")  # Reduction factor input
+def parse_factor(value):
+    try:
+        factor = float(value)
+    except (TypeError, ValueError):
+        factor = 0
+    if not 0 < factor < 1:
+        raise ValueError("Enter a scale between 0.1 and 0.9, for example 0.5.")
+    return factor
 
 
+def summary(action, counts, labels=("changed", "already fine")):
+    """Turn a processor's counts into one short status line."""
+    first, second, failed = counts
+    text = f"{action}: {first} {labels[0]}, {second} {labels[1]}."
+    if failed:
+        text += f" {failed} could not be read, see the log file."
+    return text
 
 
-def drag_and_drop(event):
-    _path = event.data.strip()
-    _path = _path.strip("{}")
-    folder_path.set(_path)
+class BulkPhotoEditor:
+    def __init__(self, root):
+        self.root = root
+        self.folder = tk.StringVar()
+        self.folder_info = tk.StringVar(value="No folder yet")
+        self.status = tk.StringVar(value="Choose a folder to start.")
+        self.progress = tk.DoubleVar()
+        self.progress_text = tk.StringVar()
+        self.size = tk.StringVar(value="15360x8640")
+        self.strategy = tk.StringVar(value=RESIZE_STRATEGY_CROP)
+        self.exact_size = tk.BooleanVar(value=False)
+        self.date = tk.StringVar(value="2023-10-01")
+        self.factor = tk.StringVar(value="0.5")
+        self.action_buttons = []
+        self.job = None
 
+        root.title("Bulk Photo Editor")
+        root.configure(bg=BG)
+        root.minsize(560, 640)
+        self._style()
+        self._build()
 
+    # ── Layout ──────────────────────────────────────────────────────────
 
-# Photos bulk change options
-def _get_folder_path():
-    print("_get_folder_path")
-    _path = folder_path.get()
-    if not _path:
-        info_msg.set("")
-        success_msg.set("")
-        failure_msg.set("No folder path provided.")
-        return
+    def _style(self):
+        style = ttk.Style(self.root)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        base = ("Segoe UI", 10) if os.name == "nt" else ("Helvetica", 11)
+        style.configure(".", background=BG, foreground=TEXT, font=base)
+        style.configure("Card.TFrame", background=CARD)
+        style.configure("Card.TLabel", background=CARD)
+        style.configure("Muted.TLabel", background=BG, foreground=MUTED)
+        style.configure("CardMuted.TLabel", background=CARD, foreground=MUTED)
+        style.configure("Title.TLabel", font=(base[0], base[1] + 7, "bold"))
+        style.configure(
+            "Section.TLabel", background=CARD, font=(base[0], base[1], "bold")
+        )
+        style.configure("Card.TRadiobutton", background=CARD)
+        style.configure("Card.TCheckbutton", background=CARD)
+        style.configure(
+            "Accent.TButton",
+            background=ACCENT,
+            foreground="white",
+            borderwidth=0,
+            padding=(14, 6),
+        )
+        style.map(
+            "Accent.TButton",
+            background=[("disabled", "#c7c9f5"), ("active", ACCENT_DARK)],
+            foreground=[("disabled", "white")],
+        )
+        style.configure("TButton", padding=(12, 6))
+        style.configure(
+            "Horizontal.TProgressbar",
+            background=ACCENT,
+            troughcolor=BORDER,
+            borderwidth=0,
+        )
 
-    if not os.path.isdir(_path):
-        info_msg.set("")
-        success_msg.set("")
-        failure_msg.set("Provided path is not a folder.")
-        return
+    def _build(self):
+        outer = ttk.Frame(self.root, padding=20)
+        outer.pack(fill=tk.BOTH, expand=True)
 
-    return _path
+        ttk.Label(outer, text="Bulk Photo Editor", style="Title.TLabel").pack(
+            anchor=tk.W
+        )
+        ttk.Label(
+            outer,
+            text="Edits replace the original photos, so keep a copy first.",
+            style="Muted.TLabel",
+        ).pack(anchor=tk.W, pady=(2, 14))
 
+        self._folder_card(outer)
 
-def _get_images(dir_path):
-    # converting dir_path to platform specific path, for example D:/Abc will be converted to D:\Abc on Windows platform
-    dir_path = os.path.normpath(dir_path)
-    if not os.path.isdir(dir_path):
-        info_msg.set("")
-        success_msg.set("")
-        failure_msg.set("Provided path is not a folder.")
-        return []
-    return [os.path.join(dir_path, filename) 
-            for filename in os.listdir(dir_path)
-            if filename.lower().endswith(('.jpg', '.jpeg', '.png'))]
+        self._card(
+            outer,
+            "Fix rotation with AI",
+            "Turns sideways and upside-down photos upright.",
+            "Fix rotation",
+            self.fix_rotation,
+        )
 
+        resize = self._card(
+            outer,
+            "Resize",
+            "Portrait photos get the portrait version of the size.",
+            "Resize",
+            self.resize,
+        )
+        row = ttk.Frame(resize, style="Card.TFrame")
+        row.pack(fill=tk.X, pady=(8, 0))
+        ttk.Label(row, text="Size", style="Card.TLabel").pack(side=tk.LEFT)
+        ttk.Entry(row, textvariable=self.size, width=14).pack(
+            side=tk.LEFT, padx=(6, 14)
+        )
+        for text, value in (
+            ("Crop", RESIZE_STRATEGY_CROP),
+            ("Stretch", RESIZE_STRATEGY_STRETCH),
+            ("Add borders", RESIZE_STRATEGY_BLANK_SIDES),
+        ):
+            ttk.Radiobutton(
+                row,
+                text=text,
+                value=value,
+                variable=self.strategy,
+                style="Card.TRadiobutton",
+            ).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Checkbutton(
+            resize,
+            text="Also scale to exactly this size",
+            variable=self.exact_size,
+            style="Card.TCheckbutton",
+        ).pack(anchor=tk.W, pady=(6, 0))
 
-def _process_images_with_progress_bar(dir_path, image_processor_cls, callback_function, extra_function_args=()):
-    print("_process_images_with_progress_bar")
-    images = _get_images(dir_path)
+        self._card(
+            outer,
+            "Sort landscape and portrait",
+            "Adds h_ or v_ to the start of each file name.",
+            "Sort",
+            self.sort_orientation,
+        )
 
-    progress_bar_var.set(0)  # Reset progress bar
-    progress_label_var.set("Starting...")
+        date_card = self._card(
+            outer,
+            "Change capture date",
+            "Keeps each photo's time of day. JPEG only.",
+            "Change date",
+            self.change_date,
+        )
+        row = ttk.Frame(date_card, style="Card.TFrame")
+        row.pack(fill=tk.X, pady=(8, 0))
+        ttk.Label(row, text="Date (YYYY-MM-DD)", style="Card.TLabel").pack(
+            side=tk.LEFT
+        )
+        ttk.Entry(row, textvariable=self.date, width=14).pack(side=tk.LEFT, padx=6)
 
-    # Start background thread for processing
-    result = [None, None]
-    image_processor_obj = image_processor_cls(logger, images, progress_bar_var, progress_label_var, result)
-    thread = threading.Thread(target=image_processor_obj.process, args=extra_function_args)
-    thread.start()
+        reduce_card = self._card(
+            outer,
+            "Reduce size",
+            "Shrinks width and height by the same scale.",
+            "Reduce",
+            self.reduce_size,
+        )
+        row = ttk.Frame(reduce_card, style="Card.TFrame")
+        row.pack(fill=tk.X, pady=(8, 0))
+        ttk.Label(row, text="Scale (0.1 to 0.9)", style="Card.TLabel").pack(
+            side=tk.LEFT
+        )
+        ttk.Entry(row, textvariable=self.factor, width=8).pack(side=tk.LEFT, padx=6)
 
-    def check_thread():
-        if thread.is_alive():
-            root.after(500, check_thread)
+        status = ttk.Frame(outer)
+        status.pack(fill=tk.X, pady=(10, 0))
+        ttk.Progressbar(status, variable=self.progress, maximum=100).pack(fill=tk.X)
+        line = ttk.Frame(status)
+        line.pack(fill=tk.X, pady=(6, 0))
+        self.status_label = ttk.Label(
+            line, textvariable=self.status, style="Muted.TLabel", wraplength=440
+        )
+        self.status_label.pack(side=tk.LEFT, anchor=tk.W)
+        ttk.Label(line, textvariable=self.progress_text, style="Muted.TLabel").pack(
+            side=tk.RIGHT
+        )
+
+    def _folder_card(self, parent):
+        card = tk.Frame(
+            parent,
+            bg=CARD,
+            highlightthickness=2,
+            highlightbackground="#c7c9f5",
+            padx=16,
+            pady=14,
+        )
+        card.pack(fill=tk.X, pady=(0, 10))
+        text = ttk.Frame(card, style="Card.TFrame")
+        text.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        hint = "Drop a photo folder here" if TkinterDnD else "Choose a photo folder"
+        ttk.Label(text, text=hint, style="Section.TLabel").pack(anchor=tk.W)
+        ttk.Label(text, textvariable=self.folder_info, style="CardMuted.TLabel").pack(
+            anchor=tk.W
+        )
+        ttk.Button(card, text="Choose folder…", command=self.choose_folder).pack(
+            side=tk.RIGHT
+        )
+        if TkinterDnD and hasattr(card, "drop_target_register"):
+            card.drop_target_register(DND_FILES)
+            card.dnd_bind("<<Drop>>", self.on_drop)
+
+    def _card(self, parent, title, subtitle, button_text, command):
+        card = ttk.Frame(parent, style="Card.TFrame", padding=(16, 12))
+        card.pack(fill=tk.X, pady=(0, 10))
+        head = ttk.Frame(card, style="Card.TFrame")
+        head.pack(fill=tk.X)
+        text = ttk.Frame(head, style="Card.TFrame")
+        text.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        ttk.Label(text, text=title, style="Section.TLabel").pack(anchor=tk.W)
+        ttk.Label(text, text=subtitle, style="CardMuted.TLabel").pack(anchor=tk.W)
+        button = ttk.Button(head, text=button_text, style="Accent.TButton")
+        button.configure(command=command)
+        button.pack(side=tk.RIGHT)
+        self.action_buttons.append(button)
+        return card
+
+    # ── Folder ──────────────────────────────────────────────────────────
+
+    def on_drop(self, event):
+        paths = self.root.tk.splitlist(event.data)
+        if paths:
+            path = paths[0]
+            self.set_folder(path if os.path.isdir(path) else os.path.dirname(path))
+
+    def choose_folder(self):
+        path = filedialog.askdirectory(title="Choose a photo folder")
+        if path:
+            self.set_folder(path)
+
+    def set_folder(self, path):
+        if not os.path.isdir(path):
+            self.show("That is not a folder.", "error")
+            return
+        self.folder.set(path)
+        count = self.refresh_count()
+        self.show("Ready." if count else "No JPEG or PNG photos in this folder.")
+
+    def refresh_count(self):
+        path = self.folder.get()
+        count = len(list_images(path))
+        self.folder_info.set(f"{path}  ·  {count} photo{'s' if count != 1 else ''}")
+        return count
+
+    # ── Actions ─────────────────────────────────────────────────────────
+
+    def fix_rotation(self):
+        missing = [m for m in AI_MODULES if importlib.util.find_spec(m) is None]
+        if missing:
+            logger.error("AI rotation needs: %s", ", ".join(missing))
+            self.show(
+                "AI rotation needs extra packages: pip install -r "
+                "requirements-ai.txt",
+                "error",
+            )
+            return
+        from image_processing.fix_image_orientation_with_ml import (
+            AiBasedImageRotationProcessor,
+        )
+
+        self.start(
+            "Fixing rotation (the first run loads the AI model)",
+            AiBasedImageRotationProcessor,
+            (),
+            lambda r: summary("Rotation", r, ("turned upright", "already upright")),
+        )
+
+    def resize(self):
+        try:
+            size = parse_size(self.size.get())
+        except ValueError as exc:
+            self.show(str(exc), "error")
+            return
+        self.start(
+            "Resizing",
+            ResizeImageToAspectRatioProcessor,
+            (size, self.strategy.get(), self.exact_size.get()),
+            lambda r: summary("Resize", r, ("resized", "already the right size")),
+        )
+
+    def sort_orientation(self):
+        self.start(
+            "Sorting",
+            SeparateHorizontalVerticalImagesProcessor,
+            (),
+            lambda r: summary("Sorted", r, ("landscape", "portrait")),
+        )
+
+    def change_date(self):
+        try:
+            date = parse_date(self.date.get())
+        except ValueError as exc:
+            self.show(str(exc), "error")
+            return
+        self.start(
+            "Changing capture date",
+            ImageCapturedDateChangeProcessor,
+            (date,),
+            lambda r: summary("Capture date", r, ("changed", "skipped")),
+        )
+
+    def reduce_size(self):
+        try:
+            factor = parse_factor(self.factor.get())
+        except ValueError as exc:
+            self.show(str(exc), "error")
+            return
+        self.start(
+            "Reducing size",
+            ReduceImageSizeProcessor,
+            (factor,),
+            lambda r: summary("Reduce", r, ("made smaller", "already small")),
+        )
+
+    # ── Running a job ───────────────────────────────────────────────────
+
+    def start(self, label, processor_cls, args, describe):
+        folder = self.folder.get()
+        if not folder or not os.path.isdir(folder):
+            self.show("Choose a photo folder first.", "error")
+            return
+        images = list_images(folder)
+        if not images:
+            self.show("No JPEG or PNG photos in this folder.", "error")
+            return
+
+        self.job = processor_cls(logger, images)
+        self.describe = describe
+        self.set_busy(True)
+        self.progress.set(0)
+        self.progress_text.set(f"0 / {len(images)}")
+        self.show(f"{label}…")
+        logger.info("%s: %s photos in %s", label, len(images), folder)
+        self.thread = threading.Thread(target=self.job.run, args=args, daemon=True)
+        self.thread.start()
+        self.root.after(POLL_MS, self.poll)
+
+    def poll(self):
+        job = self.job
+        if job.total:
+            self.progress.set(job.done / job.total * 100)
+        self.progress_text.set(f"{job.done} / {job.total}")
+        if self.thread.is_alive():
+            self.root.after(POLL_MS, self.poll)
+            return
+
+        self.set_busy(False)
+        if job.error:
+            self.show(f"Stopped: {job.error}", "error")
         else:
-            callback_function(result[0], result[1])
+            failed = job.result[2]
+            self.show(self.describe(job.result), "error" if failed else "success")
+        self.refresh_count()
 
-    # Update the UI
-    root.after(500, check_thread)
-    print("end _process_images_with_progress_bar")
+    def set_busy(self, busy):
+        for button in self.action_buttons:
+            button.state(["disabled"] if busy else ["!disabled"])
 
+    def show(self, message, kind="info"):
+        self.status.set(message)
+        self.status_label.configure(foreground=STATUS_COLORS[kind])
 
 
-def photo_ai_rotate_callback_function(success, error):
-    info_msg.set("")
-    if error:
-        failure_msg.set(error)
-        success_msg.set("")
-    else:
-        changed, unchanged = success
-        failure_msg.set("")
-        success_msg.set(f"Successfully AI rotated {changed} images. While no change on {unchanged} images.")
+def main():
+    logger.info("App started.")
+    root = TkinterDnD.Tk() if TkinterDnD else tk.Tk()
+    BulkPhotoEditor(root)
+    root.mainloop()
+    logger.info("App exited.")
 
 
-def photos_ai_rotate():
-    print("photos_ai_rotate")
-    _path = _get_folder_path()
-    if not _path:
-        return
-
-    info_msg.set(f"AI based photos rotation in progress - {_path}")
-    success_msg.set("")
-    failure_msg.set("")
-    _process_images_with_progress_bar(_path, AiBasedImageRotationProcessor, photo_ai_rotate_callback_function)
-
-
-
-def photo_resize_callback_function(success, error):
-    info_msg.set("")
-    if error:
-        failure_msg.set(error)
-        success_msg.set("")
-    else:
-        changed, unchanged = success
-        failure_msg.set("")
-        success_msg.set(f"Successfully resized {changed} images. While no change on {unchanged} images.")
-
-
-def photos_resize():
-    print("photos_resize")
-    _path = _get_folder_path()
-    if not _path:
-        return
-
-    info_msg.set(f"Photo Resizing is in progress - {_path}")
-    success_msg.set("")
-    failure_msg.set("")
-
-    try:
-        l = resize_aspect_ratio_var.get().split("*")
-        width = int(l[0].strip())
-        height = int(l[1].strip())
-    except:
-        print(f"Unable to read the aspect ratio - {resize_aspect_ratio_var.get()}")
-        width, height = 15360, 8640
-
-    _process_images_with_progress_bar(_path, ResizeImageToAspectRatioProcessor, photo_resize_callback_function, extra_function_args=((width, height), resize_strategy_var.get(), resize_is_fixed_size_var.get(),))
-
-
-
-def photo_horizontal_vertical_separate_callback_function(success, error):
-    info_msg.set("")
-    if error:
-        failure_msg.set(error)
-        success_msg.set("")
-    else:
-        horizontal, vertical = success
-        failure_msg.set("")
-        success_msg.set(f"Successfully separated horizontal ({horizontal}) and vertical ({vertical}) photos.")
-
-
-def photos_horizontal_vertical_separate():
-    print("photos_horizontal_vertical_separate")
-    _path = _get_folder_path()
-    if not _path:
-        return
-
-    info_msg.set(f"Separating horizontal and vertical photos progress - {_path}")
-    success_msg.set("")
-    failure_msg.set("")
-    _process_images_with_progress_bar(_path, SeparateHorizontalVerticalImagesProcessor, photo_horizontal_vertical_separate_callback_function)
-
-
-def photo_captured_date_change_callback_function(success, error):
-    info_msg.set("")
-    if error:
-        failure_msg.set(error)
-        success_msg.set("")
-    else:
-        changed, unchanged = success
-        failure_msg.set("")
-        success_msg.set(f"Successfully changed captured date of {changed} images. While no change on {unchanged} images.")
-
-
-def photos_captured_date_change():
-    print("photos_captured_date_change")
-    _path = _get_folder_path()
-    if not _path:
-        return
-
-    info_msg.set(f"Updating Image Capturing Date progress - {_path}")
-    success_msg.set("")
-    failure_msg.set("")
-    _process_images_with_progress_bar(_path, ImageCapturedDateChangeProcessor, photo_captured_date_change_callback_function, extra_function_args=(captured_date_change_var.get(),))
-
-
-def photo_reduce_size_callback_function(success, error):
-    info_msg.set("")
-    if error:
-        failure_msg.set(error)
-        success_msg.set("")
-    else:
-        changed, unchanged = success
-        failure_msg.set("")
-        success_msg.set(f"Successfully reduced size of {changed} images. While no change on {unchanged} images.")
-
-def photos_reduce_size():
-    print("photos_reduce_size")
-    _path = _get_folder_path()
-    if not _path:
-        return
-
-    info_msg.set(f"Reducing image size in progress - {_path}")
-    success_msg.set("")
-    failure_msg.set("")
-
-    try:
-        reduction_factor = float(reduce_size_factor_var.get())
-    except:
-        reduction_factor = 0.5
-
-    _process_images_with_progress_bar(_path, ReduceImageSizeProcessor, photo_reduce_size_callback_function, extra_function_args=(reduction_factor,))
-
-
-
-# Header Label
-header_label = tk.Label(root, text='Selected Path of the Folder', bg='#f0f0f0', font=('Arial', 12))
-header_label.pack(anchor=tk.NW, padx=10, pady=(10, 0))
-
-# Folder Path Display
-path_label = tk.Label(root, textvariable=folder_path, bg='#d9edf7', relief=tk.SUNKEN, width=60)
-path_label.pack(anchor=tk.NW, padx=(10, 5), pady=(0, 10))
-
-# Create a LabelFrame for drag-and-drop
-lframe = tk.LabelFrame(root, text='', bg='#d9edf7', height=80)
-lframe.pack(fill=tk.X, padx=10, pady=10)
-
-# Drag-and-Drop Instruction
-d_box = tk.Label(lframe, bg='#d9edf7', text='Drag and Drop the folder with Photos here', height=3, anchor='center')
-d_box.pack(fill=tk.X, padx=10, pady=10)
-
-# Set up the drag-and-drop functionality
-lframe.drop_target_register(DND_FILES)
-lframe.dnd_bind('<<Drop>>', drag_and_drop)
-
-# Success and Failure Messages
-info_label = tk.Label(root, textvariable=info_msg, bg='#d9edf7', width=60)
-info_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 0))
-
-success_label = tk.Label(root, textvariable=success_msg, bg='#d4edda', width=60)
-success_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 0))
-
-failure_label = tk.Label(root, textvariable=failure_msg, bg='#f8d7da', width=60)
-failure_label.pack(anchor=tk.NW, padx=(10, 5), pady=(5, 10))
-
-# Progress Bar & Label
-progress_label = ttk.Label(root, textvariable=progress_label_var, anchor="se")
-progress_label.pack(fill=tk.X, padx=20, pady=0)
-
-progress_bar = ttk.Progressbar(root, variable=progress_bar_var, maximum=100)
-progress_bar.pack(pady=0, padx=20, fill=tk.X)
-
-
-# AI Rotate Photo Button
-ai_rotate_frame = tk.Frame(root)
-ai_rotate_frame.pack(padx=10, pady=10)
-
-ai_rotate_button = tk.Button(ai_rotate_frame, text="AI based Photo Rotate", command=photos_ai_rotate, bg='#00bfff', fg='black', width=25,
-                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
-ai_rotate_button.pack()
-
-
-# Resize Photo Section
-resize_strategy_frame = ttk.Frame(root, padding=5)
-resize_strategy_frame.pack(padx=20, pady=0)
-
-# Left label (explains the functionality)
-resize_strategy_label = ttk.Label(resize_strategy_frame, text="Image Resizing Method", anchor="w")
-resize_strategy_label.pack(side="left", padx=5)
-
-# Create the radio buttons for 3 options
-resize_strategy_crop_button = ttk.Radiobutton(
-    resize_strategy_frame,
-    text="Crop",
-    variable=resize_strategy_var,
-    value=RESIZE_STRATEGY_CROP
-)
-resize_strategy_crop_button.pack(side="left", padx=5)
-
-resize_strategy_stretch_button = ttk.Radiobutton(
-    resize_strategy_frame,
-    text="Stretch",
-    variable=resize_strategy_var,
-    value=RESIZE_STRATEGY_STRETCH
-)
-resize_strategy_stretch_button.pack(side="left", padx=5)
-
-resize_strategy_add_blank_sides_button = ttk.Radiobutton(
-    resize_strategy_frame,
-    text="Add Blank Sides",
-    variable=resize_strategy_var,
-    value=RESIZE_STRATEGY_BLANK_SIDES
-)
-resize_strategy_add_blank_sides_button.pack(side="left", padx=5)
-
-
-# Frame to contain the labels and toggle button
-is_fixed_size_frame = ttk.Frame(root, padding=0)
-is_fixed_size_frame.pack(padx=20, pady=5)
-
-is_fixed_size_left_label = ttk.Label(is_fixed_size_frame, text="Just Match the Aspect Ratio (OFF)", anchor="e")
-is_fixed_size_left_label.pack(side="left", padx=5, pady=0)
-
-# Toggle Button (using Checkbutton widget for simplicity)
-is_fixed_size_toggle_button = ttk.Checkbutton(
-    is_fixed_size_frame,
-    variable=resize_is_fixed_size_var,
-    onvalue=True,
-    offvalue=False
-)
-is_fixed_size_toggle_button.pack(side="left", padx=5, pady=0)
-
-is_fixed_size_right_label = ttk.Label(is_fixed_size_frame, text="Match Exact Size (ON)", anchor="w")
-is_fixed_size_right_label.pack(side="left", padx=5, pady=0)
-
-
-resize_frame = tk.Frame(root)
-resize_frame.pack(padx=10, pady=5)
-
-label = tk.Label(resize_frame, text="Enter Photos Size/Aspect Ratio:", bg='#f0f0f0')
-label.pack(side=tk.LEFT)
-
-resize_input = tk.Entry(resize_frame, textvariable=resize_aspect_ratio_var, width=20)
-resize_input.pack(side=tk.LEFT, padx=(5, 10))
-
-resize_button = tk.Button(resize_frame, text="Photos Resize", command=photos_resize, bg='#00bfff', fg='black',
-                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
-resize_button.pack(side=tk.LEFT)
-
-
-# Horizontal/Vertical Separation Button
-horizontal_vertical_frame = tk.Frame(root)
-horizontal_vertical_frame.pack(padx=10, pady=5)
-
-horizontal_vertical_separate_button = tk.Button(horizontal_vertical_frame, text="Separate Horizontal & Vertical Photos", command=photos_horizontal_vertical_separate, bg='#00bfff', fg='black', width=40,
-                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
-horizontal_vertical_separate_button.pack(pady=5)
-
-
-# Bulk Photo Captured Date Change
-captured_date_change_frame = tk.Frame(root)
-captured_date_change_frame.pack(padx=10, pady=5)
-
-label = tk.Label(captured_date_change_frame, text="Bulk Change Captured Date:", bg='#f0f0f0')
-label.pack(side=tk.LEFT)
-
-captured_date_change_input = tk.Entry(captured_date_change_frame, textvariable=captured_date_change_var, width=20)
-captured_date_change_input.pack(side=tk.LEFT, padx=(5, 10))
-
-captured_date_change_button = tk.Button(captured_date_change_frame, text="Captured Date Change", command=photos_captured_date_change, bg='#00bfff', fg='black',
-                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
-captured_date_change_button.pack(side=tk.LEFT)
-
-# Reduce Image Size Section (move to end)
-reduce_size_frame = tk.Frame(root)
-reduce_size_frame.pack(padx=10, pady=15)
-
-reduce_size_label = tk.Label(reduce_size_frame, text="Enter Reduction Factor (0.1-1.0):", bg='#f0f0f0')
-reduce_size_label.pack(side=tk.LEFT)
-
-reduce_size_input = tk.Entry(reduce_size_frame, textvariable=reduce_size_factor_var, width=10)
-reduce_size_input.pack(side=tk.LEFT, padx=(5, 10))
-
-reduce_size_button = tk.Button(reduce_size_frame, text="Reduce Image Size", command=photos_reduce_size, bg='#00bfff', fg='black',
-                             highlightbackground='#00bfff', highlightcolor='#00bfff', activebackground='#0099cc')
-reduce_size_button.pack(side=tk.LEFT)
-
-logger.info("App UI Loaded.")
-root.mainloop()
-logger.info("App Exited.")
+if __name__ == "__main__":
+    main()

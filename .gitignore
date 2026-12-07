@@ -5,3 +5,7 @@
 
 images/fixed_images/*
 v_bulk_photo_manager_app.log
+v_bulk_photo_manager_*.log
+.tmp_*
+.pytest_cache/
+__pycache__/
