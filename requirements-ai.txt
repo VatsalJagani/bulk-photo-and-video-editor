@@ -1,0 +1,8 @@
+# Only needed for "Fix rotation with AI". The rest of the app works without it.
+# PyTorch is large; see https://pytorch.org/get-started/locally/ for a CPU-only install.
+-r requirements.txt
+numpy
+torch
+albumentations
+check_orientation
+iglovikov_helper_functions

@@ -1,6 +1,3 @@
-tkinterdnd2
-
-Pillow
-check_orientation
-iglovikov_helper_functions
-piexif
+Pillow>=10.4
+piexif>=1.1.3
+tkinterdnd2>=0.4

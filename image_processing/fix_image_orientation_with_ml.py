@@ -1,69 +1,64 @@
-# Reference - https://github.com/ternaus/check_orientation?tab=readme-ov-file
-import os
-from check_orientation.pre_trained_models import create_model
+# Reference - https://github.com/ternaus/check_orientation
+import threading
 
-import numpy as np
-import torch
-import albumentations as albu
-from PIL import Image
+from image_processing.base_processor import ImagesProcessor, open_upright, save_image
 
-from iglovikov_helper_functions.dl.pytorch.utils import tensor_from_rgb_image
-from iglovikov_helper_functions.utils.image_utils import load_rgb
+# The model's output index -> degrees to turn the photo (counter-clockwise).
+ROTATION_FOR_PREDICTION = {0: 0, 1: 270, 2: 180, 3: 90}
 
-from image_processing.base_processor import ImagesProcessor
+_model = None
+_transform = None
+_lock = threading.Lock()
 
 
-model = create_model("swsl_resnext50_32x4d")
-model.eval()
+def _load_model():
+    """Load the orientation model once, on first use.
+
+    Loading takes several seconds and needs PyTorch, so the app only pays
+    for it when someone actually uses AI rotation.
+    """
+    global _model, _transform
+    with _lock:
+        if _model is None:
+            import albumentations as albu
+            from check_orientation.pre_trained_models import create_model
+
+            model = create_model("swsl_resnext50_32x4d")
+            model.eval()
+            _transform = albu.Compose(
+                [albu.Resize(height=224, width=224), albu.Normalize(p=1)], p=1
+            )
+            _model = model
+    return _model, _transform
 
 
-transform = albu.Compose([albu.Resize(height=224, width=224), albu.Normalize(p=1)], p=1)
+def predict_rotation(img):
+    """Return how many degrees *img* must turn to stand upright."""
+    import numpy as np
+    import torch
+
+    model, transform = _load_model()
+    rgb = np.asarray(img.convert("RGB"))
+    tensor = torch.from_numpy(
+        np.ascontiguousarray(np.transpose(transform(image=rgb)["image"], (2, 0, 1)))
+    )
+    with torch.no_grad():
+        prediction = model(tensor.unsqueeze(0)).numpy()[0]
+    return ROTATION_FOR_PREDICTION[int(np.argmax(prediction))]
 
 
 class AiBasedImageRotationProcessor(ImagesProcessor):
     def process(self):
-        changed = 0
-        unchanged = 0
-        for file in self.images:
-            if self.fix_orientation(file):
-                changed += 1
-            else:
-                unchanged += 1
-            self.increment_progress_var()
+        _load_model()  # fail fast, before touching any photo
+        return super().process()
 
-        self.result[0] = (changed, unchanged)
-        self.result[1] = None
-
-
-    def fix_orientation(self, image_path):
-        image = load_rgb(image_path)
-
-        temp = []
-        for k in [0, 1, 2, 3]:
-            x = transform(image=np.rot90(image, k))["image"]
-            temp += [tensor_from_rgb_image(x)]
-
-        with torch.no_grad():
-            prediction = model(torch.stack(temp)).numpy()
-
-        # Find the index of the maximum prediction for the original image
-        original_prediction = prediction[0]  # Predictions for 0° rotation
-        predicted_orientation_index = np.argmax(original_prediction)
-
-        # Define the rotation mapping (0°, 90°, 180°, 270°)
-        rotation_mapping = {0: 0, 1: 270, 2: 180, 3: 90}
-        
-        # Get the corresponding angle
-        predicted_angle = rotation_mapping[predicted_orientation_index]
-
-        print(f"image_path={image_path} -> {predicted_angle}")
-
-        # Check if rotation is required
-        if predicted_angle != 0:
-            # Load the image and rotate
-            img = Image.open(image_path)
-            rotated_img = img.rotate(predicted_angle, expand=True)
-            self.resave_image(image_path, rotated_img, img)
-            return True
-        else:
+    def process_image(self, image_path):
+        # Judge and rotate the photo as it is shown on screen, so the
+        # camera's own rotation flag and the model agree.
+        img, exif = open_upright(image_path)
+        angle = predict_rotation(img)
+        self.logger.info("%s -> %s degrees", image_path, angle)
+        if angle == 0:
             return False
+        save_image(image_path, img.rotate(angle, expand=True), exif)
+        return True
